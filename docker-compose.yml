@@ -1,0 +1,26 @@
+version: '3.8'
+
+services:
+  backend:
+    image: trahulprabhu38/reacher-backend:latest
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    environment:
+      - REACHER_URL=${REACHER_URL:-https://reacher.valura.co.in}
+      - REACHER_API_KEY=${REACHER_API_KEY:-}
+      - CONCURRENCY=${CONCURRENCY:-5}
+    ports:
+      - "8000:8000"
+    restart: unless-stopped
+
+  frontend:
+    image: trahulprabhu38/reacher-frontend:latest
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    ports:
+      - "80:80"
+    depends_on:
+      - backend
+    restart: unless-stopped
