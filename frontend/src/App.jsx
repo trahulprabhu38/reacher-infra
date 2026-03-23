@@ -4,7 +4,7 @@ import UploadZone from './components/UploadZone'
 import ProgressView from './components/ProgressView'
 import ResultsView from './components/ResultsView'
 
-const API = '/api'
+const API = import.meta.env.VITE_API_URL || 'http://localhost:8000'
 
 export default function App() {
   const [view, setView] = useState('upload') // upload | processing | results

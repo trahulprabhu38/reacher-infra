@@ -17,6 +17,8 @@ services:
     build:
       context: ./frontend
       dockerfile: Dockerfile
+      args:
+        - VITE_API_URL=https://reacher-backend.valura.co.in
     ports:
       - "3000:3000"
     depends_on:
