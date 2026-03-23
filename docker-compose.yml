@@ -1,5 +1,3 @@
-version: '3.8'
-
 services:
   backend:
     build:
@@ -20,7 +18,5 @@ services:
       args:
         - VITE_API_URL=https://reacher-backend.valura.co.in
     ports:
-      - "3000:3000"
-    depends_on:
-      - backend
+      - "3002:3000"
     restart: unless-stopped

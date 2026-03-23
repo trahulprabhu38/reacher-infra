@@ -117,6 +117,13 @@ async def upload_csv(background_tasks: BackgroundTasks, file: UploadFile = File(
     if not emails:
         raise HTTPException(status_code=400, detail="No valid emails found in CSV.")
 
+    # Store original row data keyed by email so we can merge it back on download
+    original_data: Dict[str, dict] = {}
+    for _, row in df.iterrows():
+        email = str(row[email_col]).strip()
+        if email:
+            original_data[email] = row.to_dict()
+
     job_id = str(uuid.uuid4())
     jobs[job_id] = {
         "id": job_id,
@@ -126,6 +133,7 @@ async def upload_csv(background_tasks: BackgroundTasks, file: UploadFile = File(
         "progress": 0.0,
         "results": [],
         "filename": file.filename,
+        "original_data": original_data,
     }
 
     background_tasks.add_task(process_job, job_id, emails)
@@ -180,24 +188,40 @@ async def get_job_results(job_id: str, page: int = 1, per_page: int = 50, filter
 
 
 @app.get("/job/{job_id}/download")
-async def download_csv(job_id: str):
+async def download_csv(job_id: str, status: Optional[str] = None):
     if job_id not in jobs:
         raise HTTPException(status_code=404, detail="Job not found")
     job = jobs[job_id]
     if not job.get("results"):
         raise HTTPException(status_code=400, detail="No results available yet.")
 
-    df = pd.DataFrame(job["results"])
+    results = job["results"]
+    if status and status != "all":
+        results = [r for r in results if r.get("is_reachable") == status]
+
+    original_data = job.get("original_data", {})
+    verification_cols = ["is_reachable", "is_deliverable", "is_catch_all", "is_disabled", "mx_found", "smtp_error", "misc_error"]
+
+    merged_rows = []
+    for result in results:
+        email = result["email"]
+        row = original_data.get(email, {"email": email}).copy()
+        for col in verification_cols:
+            row[col] = result.get(col, "")
+        merged_rows.append(row)
+
+    df = pd.DataFrame(merged_rows)
     output = io.StringIO()
     df.to_csv(output, index=False)
     output.seek(0)
 
+    label = status if status and status != "all" else "all"
+    filename = f"{label}_{job_id[:8]}.csv"
+
     return StreamingResponse(
         io.BytesIO(output.getvalue().encode()),
         media_type="text/csv",
-        headers={
-            "Content-Disposition": f"attachment; filename=results_{job_id[:8]}.csv"
-        },
+        headers={"Content-Disposition": f"attachment; filename={filename}"},
     )
 
 

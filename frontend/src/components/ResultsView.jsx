@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import axios from 'axios'
 
 const STATUS_CONFIG = {
@@ -32,7 +32,9 @@ export default function ResultsView({ jobId, jobStatus, apiBase, onReset }) {
   const [search, setSearch] = useState('')
   const [searchInput, setSearchInput] = useState('')
   const [loading, setLoading] = useState(false)
-  const [downloading, setDownloading] = useState(false)
+  const [downloading, setDownloading] = useState(null)
+  const [downloadMenuOpen, setDownloadMenuOpen] = useState(false)
+  const downloadMenuRef = useRef(null)
   const PER_PAGE = 50
 
   const fetchResults = useCallback(async () => {
@@ -50,6 +52,16 @@ export default function ResultsView({ jobId, jobStatus, apiBase, onReset }) {
 
   useEffect(() => { fetchResults() }, [fetchResults])
 
+  useEffect(() => {
+    const handler = (e) => {
+      if (downloadMenuRef.current && !downloadMenuRef.current.contains(e.target)) {
+        setDownloadMenuOpen(false)
+      }
+    }
+    document.addEventListener('mousedown', handler)
+    return () => document.removeEventListener('mousedown', handler)
+  }, [])
+
   const handleSearchSubmit = (e) => {
     e.preventDefault()
     setSearch(searchInput)
@@ -61,20 +73,22 @@ export default function ResultsView({ jobId, jobStatus, apiBase, onReset }) {
     setPage(1)
   }
 
-  const handleDownload = async () => {
-    setDownloading(true)
+  const handleDownload = async (status = 'all') => {
+    setDownloading(status)
+    setDownloadMenuOpen(false)
     try {
-      const res = await axios.get(`${apiBase}/job/${jobId}/download`, { responseType: 'blob' })
+      const params = status !== 'all' ? { status } : {}
+      const res = await axios.get(`${apiBase}/job/${jobId}/download`, { params, responseType: 'blob' })
       const url = URL.createObjectURL(res.data)
       const a = document.createElement('a')
       a.href = url
-      a.download = `results_${jobId.slice(0, 8)}.csv`
+      a.download = `${status}_${jobId.slice(0, 8)}.csv`
       a.click()
       URL.revokeObjectURL(url)
     } catch (e) {
       alert('Download failed.')
     }
-    setDownloading(false)
+    setDownloading(null)
   }
 
   // Summary counts from all results (not filtered)
@@ -104,23 +118,59 @@ export default function ResultsView({ jobId, jobStatus, apiBase, onReset }) {
           >
             New Upload
           </button>
-          <button
-            onClick={handleDownload}
-            disabled={downloading}
-            className="px-4 py-2 bg-brand-500 hover:bg-brand-600 disabled:bg-brand-300 text-white text-sm font-medium rounded-lg transition-colors flex items-center gap-2"
-          >
-            {downloading ? (
-              <svg className="animate-spin w-4 h-4" fill="none" viewBox="0 0 24 24">
-                <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"/>
-                <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.37 0 0 5.37 0 12h4z"/>
-              </svg>
-            ) : (
-              <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
-              </svg>
+          <div className="relative" ref={downloadMenuRef}>
+            <div className="flex rounded-lg overflow-hidden border border-brand-500">
+              <button
+                onClick={() => handleDownload('all')}
+                disabled={downloading !== null}
+                className="px-4 py-2 bg-brand-500 hover:bg-brand-600 disabled:bg-brand-300 text-white text-sm font-medium transition-colors flex items-center gap-2"
+              >
+                {downloading === 'all' ? (
+                  <svg className="animate-spin w-4 h-4" fill="none" viewBox="0 0 24 24">
+                    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"/>
+                    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.37 0 0 5.37 0 12h4z"/>
+                  </svg>
+                ) : (
+                  <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4" />
+                  </svg>
+                )}
+                Download All
+              </button>
+              <button
+                onClick={() => setDownloadMenuOpen(o => !o)}
+                disabled={downloading !== null}
+                className="px-2 py-2 bg-brand-500 hover:bg-brand-600 disabled:bg-brand-300 text-white border-l border-brand-400 transition-colors"
+              >
+                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
+                </svg>
+              </button>
+            </div>
+            {downloadMenuOpen && (
+              <div className="absolute right-0 mt-1 w-48 bg-white border border-slate-200 rounded-lg shadow-lg z-10 py-1">
+                <p className="px-3 py-1.5 text-xs font-medium text-slate-400 uppercase tracking-wide">Download by status</p>
+                {Object.entries(STATUS_CONFIG).map(([key, cfg]) => (
+                  <button
+                    key={key}
+                    onClick={() => handleDownload(key)}
+                    disabled={downloading !== null}
+                    className="w-full flex items-center gap-2.5 px-3 py-2 text-sm text-slate-700 hover:bg-slate-50 disabled:opacity-50 transition-colors"
+                  >
+                    {downloading === key ? (
+                      <svg className="animate-spin w-3 h-3 text-brand-500" fill="none" viewBox="0 0 24 24">
+                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"/>
+                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.37 0 0 5.37 0 12h4z"/>
+                      </svg>
+                    ) : (
+                      <span className={`w-2 h-2 rounded-full ${cfg.dot}`}></span>
+                    )}
+                    {cfg.label} only
+                  </button>
+                ))}
+              </div>
             )}
-            Download CSV
-          </button>
+          </div>
         </div>
       </div>
 
